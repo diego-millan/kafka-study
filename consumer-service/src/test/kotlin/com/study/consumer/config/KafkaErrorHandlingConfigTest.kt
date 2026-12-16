@@ -3,9 +3,14 @@ package com.study.consumer.config
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.kafka.listener.ConsumerRecordRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.kafka.listener.MessageListenerContainer
 import org.springframework.kafka.support.serializer.DeserializationException
@@ -20,8 +25,9 @@ class KafkaErrorHandlingConfigTest {
 
     // intervalo de 1 ms para o teste não esperar segundos
     private fun newHandler(maxRetries: Int = 3): DefaultErrorHandler =
-        KafkaErrorHandlingConfig(maxRetries, 1, 2.0).kafkaErrorHandler()
+        KafkaErrorHandlingConfig(maxRetries, 1, 2.0).kafkaErrorHandler(recoverer)
 
+    private val recoverer: ConsumerRecordRecoverer = mock()
     private val consumer: Consumer<*, *> = mock()
     private val container: MessageListenerContainer = mock()
     private fun record(offset: Long = 0) = ConsumerRecord("orders", 0, offset, "k", "v")
@@ -67,5 +73,28 @@ class KafkaErrorHandlingConfigTest {
         assertFalse(fail(handler, ex, record(offset = 1)))
         // outra mensagem começa do zero, a anterior não gasta as tentativas dela
         assertFalse(fail(handler, ex, record(offset = 2)))
+    }
+
+    @Test
+    fun `so envia para a DLT depois de esgotar os retries`() {
+        val handler = newHandler(maxRetries = 2)
+        val ex = DataAccessResourceFailureException("banco fora")
+        val rec = record(offset = 7)
+
+        fail(handler, ex, rec)
+        fail(handler, ex, rec)
+        verify(recoverer, never()).accept(any(), any())
+
+        fail(handler, ex, rec)
+        verify(recoverer).accept(eq(rec), any())
+    }
+
+    @Test
+    fun `erro sem retry vai direto para a DLT`() {
+        val rec = record(offset = 3)
+
+        fail(newHandler(), DataIntegrityViolationException("campo nulo"), rec)
+
+        verify(recoverer).accept(eq(rec), any())
     }
 }

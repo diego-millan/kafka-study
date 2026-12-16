@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.kafka.listener.ConsumerRecordRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 
@@ -12,8 +13,8 @@ import org.springframework.util.backoff.ExponentialBackOff
  * O que fazer quando o listener lança exceção (ex.: banco fora do ar).
  * O Spring Boot detecta um bean CommonErrorHandler e o usa no container do @KafkaListener.
  *
- * Com a espera padrão: tenta de novo após 1s, 2s e 4s (3 retries). Se continuar falhando, a mensagem
- * é descartada com log de erro (a 4c troca isso por enviar para a DLT) e o consumer segue em frente.
+ * Com a espera padrão: tenta de novo após 1s, 2s e 4s (3 retries). Se continuar falhando (ou se o erro
+ * for "sem retry"), o recoverer publica a mensagem em orders.DLT e o consumer segue em frente.
  */
 @Configuration
 class KafkaErrorHandlingConfig(
@@ -24,12 +25,12 @@ class KafkaErrorHandlingConfig(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Bean
-    fun kafkaErrorHandler(): DefaultErrorHandler {
+    fun kafkaErrorHandler(recoverer: ConsumerRecordRecoverer): DefaultErrorHandler {
         val backOff = ExponentialBackOff(initialIntervalMs, multiplier).apply {
             // maxAttempts = quantas vezes o ExponentialBackOff entrega um intervalo = quantos retries
             setMaxAttempts(maxRetries.toLong())
         }
-        return DefaultErrorHandler(backOff).apply {
+        return DefaultErrorHandler(recoverer, backOff).apply {
             // Repetir não resolve violação de dados (ex.: campo nulo): não adianta esperar.
             // (Falha de desserialização já é "sem retry" por padrão no Spring Kafka.)
             addNotRetryableExceptions(DataIntegrityViolationException::class.java)
