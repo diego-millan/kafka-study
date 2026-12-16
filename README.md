@@ -1,0 +1,215 @@
+# Kafka Study
+
+Projeto de estudo de Kafka com Kotlin e Spring.
+
+Fluxo: cliente -> producer-api (REST) -> tópico Kafka `orders` -> consumer-service -> Postgres
+
+## Estrutura
+
+- `docker-compose.yml`: Kafka (KRaft, porta 9092) e Postgres (porta 5432)
+- `producer-api/`: API REST que publica no Kafka (porta 8080)
+- `consumer-service/`: consome do Kafka e grava no Postgres (porta 8081); em construção
+- `docs/modelagem.md`: tabela e classes planejadas
+
+## Comandos Docker
+
+Rode os comandos `docker compose` dentro desta pasta.
+
+### Ver o estado
+
+| Comando | O que faz |
+|---|---|
+| `docker compose ps` | Containers deste projeto e se estão up |
+| `docker ps` | Todos os containers rodando (`-a` inclui os parados) |
+| `docker stats` | CPU e memória ao vivo |
+| `docker logs -f study-kafka` | Logs do Kafka em tempo real (`--tail 50` mostra as últimas linhas) |
+| `docker logs -f study-postgres` | Logs do Postgres em tempo real |
+| `docker inspect study-kafka` | Detalhes completos em JSON (portas, rede, variáveis) |
+
+### Controlar
+
+| Comando | O que faz |
+|---|---|
+| `docker compose up -d` | Sobe tudo em segundo plano |
+| `docker compose stop` / `docker compose start` | Pausa e retoma, mantendo os dados |
+| `docker compose restart kafka` | Reinicia só um serviço |
+| `docker compose down` | Remove os containers (os tópicos se perdem, pois não há volumes) |
+| `docker compose down -v` | Remove também os volumes |
+
+### Postgres
+
+```bash
+# Abre o SQL no banco (\dt lista as tabelas, \q sai)
+docker exec -it study-postgres psql -U study -d orders
+```
+
+Conexão pelo Spring: `jdbc:postgresql://localhost:5432/orders`, usuário `study`, senha `study`.
+
+### Kafka
+
+```bash
+# Listar tópicos
+docker exec study-kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --list
+
+# Criar tópico
+docker exec study-kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --topic orders --partitions 3
+
+# Ver partições e líderes
+docker exec study-kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --describe --topic orders
+
+# Ler as mensagens do tópico (Ctrl+C para sair)
+docker exec -it study-kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic orders --from-beginning \
+  --property print.key=true --property print.partition=true
+
+# Ver grupos de consumidores e o atraso (lag)
+docker exec study-kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --list
+```
+
+Sem volumes, um `docker compose down` apaga os tópicos. Não precisa recriar à mão: ao subir, o
+producer-api cria o `orders` sozinho (bean `NewTopic` em `config/KafkaTopicConfig.kt`).
+
+## Rodar o producer-api
+
+```bash
+docker compose up -d          # 1. infra (na raiz do projeto)
+cd producer-api
+./gradlew bootRun             # 2. API em http://localhost:8080
+```
+
+O tópico `orders` (3 partições) é criado pela própria API ao subir, se ainda não existir.
+Para conferir: `docker exec study-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders`
+
+## Como testar o envio
+
+Use `/orders` **sem barra no final** (`/orders/` dá 404) e sempre envie `Content-Type` e corpo JSON.
+
+### 1. Enviar um pedido
+
+```bash
+curl -i -X POST 'localhost:8080/orders' \
+  -H 'Content-Type: application/json' \
+  -d '{"customerId":"cli-1","amount":99.90}'
+```
+
+Resposta esperada: `202 Accepted` com `{"orderId":"..."}`.
+
+### 2. Ver o que chegou no Kafka
+
+Em outro terminal, deixe o consumer aberto (Ctrl+C para sair). Ele mostra partição e key de cada mensagem:
+
+```bash
+docker exec -it study-kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic orders --from-beginning \
+  --property print.key=true --property print.partition=true
+```
+
+Nos logs da API aparece também a confirmação do broker:
+`Publicado orderId=... key=cli-1 topic=orders partition=0 offset=0`
+
+### 3. Ver key e partição na prática
+
+Mesma key: todas caem na mesma partição, com offsets em sequência.
+
+```bash
+for i in 1 2 3 4 5 6; do
+  curl -s -o /dev/null -X POST localhost:8080/orders \
+    -H 'Content-Type: application/json' \
+    -d "{\"customerId\":\"cli-1\",\"amount\":$i.50}"
+done
+```
+
+Keys diferentes: podem se espalhar pelas partições.
+
+```bash
+for c in cli-2 cli-3 cli-4; do
+  curl -s -o /dev/null -X POST localhost:8080/orders \
+    -H 'Content-Type: application/json' \
+    -d "{\"customerId\":\"$c\",\"amount\":10}"
+done
+```
+
+### 4. Testar os erros (400 com `errorMessage`)
+
+```bash
+# campos inválidos
+curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -d '{"customerId":"","amount":0}'
+
+# campo ausente
+curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json' -d '{}'
+
+# sem corpo
+curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json'
+
+# tipo errado
+curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -d '{"customerId":"c1","amount":"abc"}'
+```
+
+### 5. Conferir as partições do tópico
+
+```bash
+docker exec study-kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --describe --topic orders
+```
+
+## Testes automatizados
+
+```bash
+cd producer-api
+./gradlew test     # roda os testes e gera o relatório de cobertura (JaCoCo)
+```
+
+Relatório: `producer-api/build/reports/jacoco/test/html/index.html`
+
+| Classe de teste | Casos | O que cobre |
+|---|---|---|
+| `OrderControllerTest` | 10 | status 202 e 400, mensagens de erro, publicação do evento (service simulado) |
+| `OrderServiceTest` | 5 | tópico, key = `customerId`, resultado com partição, falha do broker |
+| `KafkaTopicConfigTest` | 2 | nome, 3 partições e 1 réplica do tópico |
+| `ProducerApiApplicationTests` | 1 | o contexto do Spring sobe |
+
+Os testes do producer não precisam do Docker: o `KafkaTemplate` é simulado com mock.
+
+## Fluxo completo (producer -> Kafka -> consumer -> Postgres)
+
+```bash
+docker compose up -d
+(cd producer-api && ./gradlew bootRun)      # terminal 1, porta 8080
+(cd consumer-service && ./gradlew bootRun)  # terminal 2, porta 8081
+
+curl -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -d '{"customerId":"cli-1","amount":99.90}'
+
+docker exec -it study-postgres psql -U study -d orders \
+  -c 'select customer_id, amount, kafka_partition, kafka_offset from orders'
+
+# atraso (lag) do consumer: deve ficar em 0
+docker exec study-kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --describe --group orders-consumer
+```
+
+## Rodar o consumer-service
+
+```bash
+docker compose up -d          # Kafka e Postgres precisam estar de pé
+cd consumer-service
+./gradlew bootRun             # http://localhost:8081
+```
+
+Ao subir, o Flyway cria a tabela `orders` sozinho (`src/main/resources/db/migration/V1__create_orders.sql`).
+O `OrderListener` (`@KafkaListener`) lê do tópico `orders` e grava cada mensagem na tabela.
+
+Ver a tabela:
+
+```bash
+docker exec -it study-postgres psql -U study -d orders -c '\d orders' -c 'select * from orders'
+```
+
+Testes do consumer: `cd consumer-service && ./gradlew test`. O `OrderRepositoryTest` sobe um Postgres descartável
+(Testcontainers), então precisa do Docker daemon rodando, mas não do `docker compose up`.

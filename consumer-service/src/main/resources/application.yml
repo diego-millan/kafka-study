@@ -1,0 +1,31 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: consumer-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orders
+    username: study
+    password: study
+  jpa:
+    hibernate:
+      ddl-auto: validate    # o Flyway cria a tabela; o Hibernate só confere se bate com a entidade
+    open-in-view: false
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: orders-consumer
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # ErrorHandlingDeserializer embrulha o Jackson: mensagem inválida não trava mais o consumer em loop
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.use.type.headers: false   # ignora o tipo que o producer manda no cabeçalho (com.study.producer...)
+        spring.json.trusted.packages: com.study.consumer.model
+        spring.json.value.default.type: com.study.consumer.model.OrderEvent
+
+app:
+  kafka:
+    topic: orders

@@ -1,0 +1,12 @@
+# IDE
+.idea/
+*.iml
+out/
+
+# Gradle / Kotlin (cada módulo também tem o seu .gitignore)
+.gradle/
+build/
+.kotlin/
+
+# Sistema
+.DS_Store
