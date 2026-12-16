@@ -213,6 +213,33 @@ Esgotados os retries (ou em erro sem retry), a mensagem vai para o tópico `orde
 com o motivo do erro nos cabeçalhos `kafka_dlt-*`, e o consumer segue para a próxima.
 Detalhes de onde cada erro acontece: [docs/consumer-erros-e-retry.md](docs/consumer-erros-e-retry.md).
 
+### Testando duplicado, JSON quebrado e banco fora do ar
+
+Com `docker compose up -d` e o consumer rodando. O producer gera o `orderId` sozinho, então para repetir um
+pedido publicamos direto no tópico com o console producer (formato `chave|valor`):
+
+```bash
+ID=$(cat /proc/sys/kernel/random/uuid)
+J="{\"orderId\":\"$ID\",\"customerId\":\"e2e-1\",\"amount\":10.50,\"createdAt\":\"2026-12-16T18:00:00Z\"}"
+
+# 1) o mesmo pedido duas vezes e 2) um JSON quebrado
+printf 'e2e-1|%s\ne2e-1|%s\ne2e-bad|isto nao e json\n' "$J" "$J" | docker exec -i study-kafka \
+  /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders \
+  --property parse.key=true --property key.separator='|'
+
+# banco: 1 linha para o pedido; o log do consumer mostra "Duplicado ignorado"
+docker exec study-postgres psql -U study -d orders -c "select count(*) from orders where order_id='$ID'"
+
+# ver a DLT (os cabeçalhos kafka_dlt-* trazem o motivo do erro)
+docker exec study-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic orders.DLT --from-beginning --timeout-ms 8000 --property print.key=true --property print.headers=true
+```
+
+3) **Banco fora do ar:** `docker stop study-postgres`, publique um pedido válido (mesmo comando acima, com outro
+`orderId`) e acompanhe no log as tentativas (`Falha ao processar ... tentativa 1..4`). Esgotadas, o pedido vai para
+`orders.DLT`. Depois `docker start study-postgres`: o consumer volta a gravar sozinho.
+Dica: rode o consumer com `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT=3000` para cada tentativa falhar em 3s, em vez de 30s.
+
 Ver a tabela:
 
 ```bash
