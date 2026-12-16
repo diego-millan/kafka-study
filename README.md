@@ -207,6 +207,10 @@ O `OrderListener` (`@KafkaListener`) lê do tópico `orders` e grava cada mensag
 A gravação é idempotente: `INSERT ... ON CONFLICT (order_id) DO NOTHING`. Se a mesma mensagem chegar duas vezes,
 a segunda é ignorada (log `Duplicado ignorado`) e a linha original não muda.
 
+Se a gravação falhar (ex.: Postgres parado), o `DefaultErrorHandler` tenta de novo após 1s, 2s e 4s
+(`app.kafka.retry.*` no `application.yml`). Violação de dados e JSON inválido não são repetidos.
+Por enquanto, esgotados os retries a mensagem é descartada com log de erro (a 4c envia para a DLT).
+
 Ver a tabela:
 
 ```bash

@@ -29,3 +29,7 @@ spring:
 app:
   kafka:
     topic: orders
+    retry:
+      max-retries: 3          # tentativas extras depois da primeira falha
+      initial-interval-ms: 1000
+      multiplier: 2.0         # 1s, 2s, 4s
