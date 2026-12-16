@@ -240,6 +240,28 @@ docker exec study-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-ser
 `orders.DLT`. Depois `docker start study-postgres`: o consumer volta a gravar sozinho.
 Dica: rode o consumer com `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT=3000` para cada tentativa falhar em 3s, em vez de 30s.
 
+### Reprocessando a DLT
+
+Depois de corrigir a causa (ex.: `docker start study-postgres`), reenvie as mensagens da `orders.DLT` para `orders`:
+
+```bash
+curl -X POST localhost:8081/dlt/reprocess
+# {"read":2,"resent":1,"skippedNotReplayable":1,"skippedLimitReached":0}
+```
+
+| Campo | Significado |
+|---|---|
+| `read` | Mensagens novas lidas da DLT nesta chamada |
+| `resent` | Reenviadas para `orders` (mesma chave e valor, cabeçalho `reprocess-count` +1) |
+| `skippedNotReplayable` | JSON quebrado ou dado inválido: reenviar falharia de novo, exige correção manual |
+| `skippedLimitReached` | Já reenviadas 2 vezes (`app.kafka.dlt.max-reprocess`) e voltaram à DLT: evita loop |
+
+- Cada chamada só lê o que ainda não foi tratado (grupo `orders-dlt-reprocessor`): chamar de novo devolve `read: 0`.
+- As mensagens não são apagadas da DLT, só têm o offset confirmado. Para vê-las, use o `kafka-console-consumer` da seção acima.
+- Reenviar um pedido que já está no banco é seguro: a gravação é idempotente (camada 4a).
+- Se o Kafka falhar durante o envio, o endpoint responde `502` e a mensagem não confirmada continua pendente.
+- Para ver o cabeçalho no tópico: `kafka-console-consumer.sh ... --topic orders --from-beginning --property print.headers=true`.
+
 Ver a tabela:
 
 ```bash
