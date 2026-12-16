@@ -204,6 +204,8 @@ cd consumer-service
 
 Ao subir, o Flyway cria a tabela `orders` sozinho (`src/main/resources/db/migration/V1__create_orders.sql`).
 O `OrderListener` (`@KafkaListener`) lê do tópico `orders` e grava cada mensagem na tabela.
+A gravação é idempotente: `INSERT ... ON CONFLICT (order_id) DO NOTHING`. Se a mesma mensagem chegar duas vezes,
+a segunda é ignorada (log `Duplicado ignorado`) e a linha original não muda.
 
 Ver a tabela:
 

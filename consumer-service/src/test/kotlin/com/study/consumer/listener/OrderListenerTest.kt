@@ -5,7 +5,9 @@ import com.study.consumer.model.OrderEvent
 import com.study.consumer.repository.OrderRepository
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.never
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -22,6 +24,10 @@ class OrderListenerTest {
     private val now = Instant.parse("2026-12-16T12:00:00Z")
     private val listener = OrderListener(repository, Clock.fixed(now, ZoneOffset.UTC))
 
+    init {
+        whenever(repository.insertIfAbsent(any())).thenReturn(1)
+    }
+
     private val event = OrderEvent(
         orderId = UUID.randomUUID(),
         customerId = "cli-1",
@@ -31,7 +37,7 @@ class OrderListenerTest {
 
     private fun saved(): OrderEntity {
         val captor = argumentCaptor<OrderEntity>()
-        verify(repository).save(captor.capture())
+        verify(repository).insertIfAbsent(captor.capture())
         return captor.firstValue
     }
 
@@ -64,11 +70,29 @@ class OrderListenerTest {
 
     @Test
     fun `erro do banco sobe para o Spring Kafka tratar`() {
-        whenever(repository.save(org.mockito.kotlin.any<OrderEntity>())).thenThrow(IllegalStateException("banco fora"))
+        whenever(repository.insertIfAbsent(any())).thenThrow(IllegalStateException("banco fora"))
 
         val ex = kotlin.test.assertFailsWith<IllegalStateException> {
             listener.consume(ConsumerRecord("orders", 0, 0L, "cli-1", event))
         }
         assertEquals("banco fora", ex.message)
+    }
+
+    @Test
+    fun `pedido duplicado e ignorado sem erro`() {
+        whenever(repository.insertIfAbsent(any())).thenReturn(0)
+
+        // não lança exceção: o offset é confirmado e a mensagem repetida some em silêncio
+        listener.consume(ConsumerRecord("orders", 0, 5L, "cli-1", event))
+
+        verify(repository).insertIfAbsent(any())
+        verify(repository, never()).save(any<OrderEntity>())
+    }
+
+    @Test
+    fun `nunca usa save, que sobrescreveria um duplicado`() {
+        listener.consume(ConsumerRecord("orders", 0, 0L, "cli-1", event))
+
+        verify(repository, never()).save(any<OrderEntity>())
     }
 }

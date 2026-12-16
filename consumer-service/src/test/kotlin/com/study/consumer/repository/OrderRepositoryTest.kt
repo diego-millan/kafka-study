@@ -92,4 +92,32 @@ class OrderRepositoryTest {
             jdbcTemplate.update("INSERT INTO orders VALUES (?, 'x', 1, now(), 0, 0, now())", id)
         }
     }
+
+    @Test
+    fun `insertIfAbsent grava pedido novo e devolve 1`() {
+        val entity = order()
+
+        assertEquals(1, repository.insertIfAbsent(entity))
+
+        val found = repository.findById(entity.orderId).orElseThrow()
+        assertEquals("cli-1", found.customerId)
+        assertEquals(0, BigDecimal("99.90").compareTo(found.amount))
+        assertEquals(entity.createdAt, found.createdAt)
+        assertEquals(entity.processedAt, found.processedAt)
+    }
+
+    @Test
+    fun `insertIfAbsent com orderId repetido devolve 0 e mantem a linha original`() {
+        val id = UUID.randomUUID()
+        val original = order(id, customer = "cli-1", offset = 10)
+        val duplicate = order(id, customer = "outro", offset = 99)
+
+        assertEquals(1, repository.insertIfAbsent(original))
+        assertEquals(0, repository.insertIfAbsent(duplicate))
+
+        assertEquals(1, repository.count())
+        val found = jdbcTemplate.queryForMap("SELECT customer_id, kafka_offset FROM orders WHERE order_id = ?", id)
+        assertEquals("cli-1", found["customer_id"])
+        assertEquals(10L, found["kafka_offset"])
+    }
 }
