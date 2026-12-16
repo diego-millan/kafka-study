@@ -33,3 +33,6 @@ app:
       max-retries: 3          # tentativas extras depois da primeira falha
       initial-interval-ms: 1000
       multiplier: 2.0         # 1s, 2s, 4s
+    dlt:
+      group-id: orders-dlt-reprocessor   # grupo próprio: lê a DLT sem mexer no offset do listener de orders
+      max-reprocess: 2                   # quantas vezes uma mensagem pode ser reenviada da DLT para orders
