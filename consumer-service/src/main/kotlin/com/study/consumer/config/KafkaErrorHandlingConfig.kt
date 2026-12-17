@@ -36,6 +36,11 @@ class KafkaErrorHandlingConfig(
         val countingRecoverer = ConsumerRecordRecoverer { record, ex ->
             recoverer.accept(record, ex)
             metrics.sentToDlt()
+            // ERROR: a mensagem saiu do fluxo normal e alguém precisa olhar a DLT.
+            log.error(
+                "evento=enviado_dlt partition={} offset={} erro={} causa={}",
+                record.partition(), record.offset(), ex.javaClass.simpleName, ex.cause?.javaClass?.simpleName,
+            )
         }
         return DefaultErrorHandler(countingRecoverer, backOff).apply {
             // Repetir não resolve violação de dados (ex.: campo nulo): não adianta esperar.
@@ -43,7 +48,7 @@ class KafkaErrorHandlingConfig(
             addNotRetryableExceptions(DataIntegrityViolationException::class.java)
             setRetryListeners({ record, ex, attempt ->
                 log.warn(
-                    "Falha ao processar partition={} offset={} (tentativa {}): {}",
+                    "evento=falha_tentativa partition={} offset={} tentativa={} erro={}",
                     record.partition(), record.offset(), attempt, ex?.message,
                 )
             })

@@ -295,6 +295,18 @@ curl localhost:8081/actuator/metrics/orders.dlt.published
 curl 'localhost:8081/actuator/metrics/orders.dlt.reprocessed?tag=result:resent'   # ou not_replayable, limit_reached
 ```
 
+### Logs do consumer
+
+Toda linha de log importante tem `evento=<nome>` e campos `chave=valor`, fáceis de filtrar (`grep evento=enviado_dlt`).
+
+| Nível | Quando | Eventos |
+|---|---|---|
+| INFO | fluxo normal | `pedido_gravado`, `dlt_reenviada`, `dlt_resumo` |
+| WARN | anomalia que o sistema já tratou | `pedido_duplicado`, `falha_tentativa`, `dlt_ignorada` |
+| ERROR | alguém precisa olhar | `enviado_dlt` (mensagem foi para a DLT), `dlt_reprocesso_falhou` |
+
+Exemplo: `grep "evento=" consumer.log` mostra a história de cada mensagem pelo `partition` e `offset`.
+
 Ver a tabela:
 
 ```bash

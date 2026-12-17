@@ -51,18 +51,18 @@ class DltReprocessor(
                     metrics.dltReprocessed("resent")
                 }
                 DltDecision.SKIP_NOT_REPLAYABLE -> {
-                    log.warn("DLT: mensagem não reenviável ignorada partition={} offset={}", record.partition(), record.offset())
+                    log.warn("evento=dlt_ignorada motivo=nao_reenviavel partition={} offset={}", record.partition(), record.offset())
                     notReplayable++
                     metrics.dltReprocessed("not_replayable")
                 }
                 DltDecision.SKIP_LIMIT_REACHED -> {
-                    log.warn("DLT: limite de reenvios atingido, ignorada partition={} offset={}", record.partition(), record.offset())
+                    log.warn("evento=dlt_ignorada motivo=limite_reenvios partition={} offset={}", record.partition(), record.offset())
                     limitReached++
                     metrics.dltReprocessed("limit_reached")
                 }
             }
         }
-        log.info("DLT reprocessada: lidas={} reenviadas={} naoReenviaveis={} limite={}", read, resent, notReplayable, limitReached)
+        log.info("evento=dlt_resumo lidas={} reenviadas={} naoReenviaveis={} limite={}", read, resent, notReplayable, limitReached)
         return ReprocessResult(read, resent, notReplayable, limitReached)
     }
 
@@ -74,7 +74,7 @@ class DltReprocessor(
         out.headers().add(DltReprocessPolicy.REPROCESS_COUNT_HEADER, (policy.reprocessCount(record) + 1).toString().toByteArray())
         // get(): espera a confirmação do broker; se falhar, lança e o offset desta mensagem não é confirmado
         template.send(out).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        log.info("DLT: reenviada partition={} offset={} key={}", record.partition(), record.offset(), record.key())
+        log.info("evento=dlt_reenviada partition={} offset={} key={}", record.partition(), record.offset(), record.key())
     }
 
     private companion object {

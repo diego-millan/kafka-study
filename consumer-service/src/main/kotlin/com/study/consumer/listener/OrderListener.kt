@@ -38,7 +38,7 @@ class OrderListener(
         if (repository.insertIfAbsent(entity) == 0) {
             // Kafka entrega "pelo menos uma vez": o mesmo pedido pode chegar de novo. Ignoramos.
             log.warn(
-                "Duplicado ignorado orderId={} partition={} offset={}",
+                "evento=pedido_duplicado orderId={} partition={} offset={}",
                 entity.orderId, record.partition(), record.offset(),
             )
             metrics.duplicateIgnored()
@@ -46,8 +46,8 @@ class OrderListener(
         }
         metrics.orderSaved()
         log.info(
-            "Gravado orderId={} key={} partition={} offset={}",
-            entity.orderId, record.key(), record.partition(), record.offset(),
+            "evento=pedido_gravado orderId={} partition={} offset={}",
+            entity.orderId, record.partition(), record.offset(),
         )
     }
 }

@@ -23,7 +23,7 @@ class DltController(private val reprocessor: DltReprocessor) {
     /** Kafka fora do ar ou envio recusado: 502, e as mensagens não confirmadas continuam na DLT. */
     @ExceptionHandler(Exception::class)
     fun onFailure(ex: Exception): ResponseEntity<Map<String, Any>> {
-        log.error("Falha ao reprocessar a DLT", ex)
+        log.error("evento=dlt_reprocesso_falhou erro={}", ex.message, ex)
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(
             mapOf(
                 "status" to HttpStatus.BAD_GATEWAY.value(),
