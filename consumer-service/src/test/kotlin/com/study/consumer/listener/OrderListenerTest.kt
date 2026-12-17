@@ -1,8 +1,10 @@
 package com.study.consumer.listener
 
 import com.study.consumer.entity.OrderEntity
+import com.study.consumer.metrics.OrderMetrics
 import com.study.consumer.model.OrderEvent
 import com.study.consumer.repository.OrderRepository
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -22,7 +24,8 @@ class OrderListenerTest {
 
     private val repository: OrderRepository = mock()
     private val now = Instant.parse("2026-12-16T12:00:00Z")
-    private val listener = OrderListener(repository, Clock.fixed(now, ZoneOffset.UTC))
+    private val registry = SimpleMeterRegistry()
+    private val listener = OrderListener(repository, Clock.fixed(now, ZoneOffset.UTC), OrderMetrics(registry))
 
     init {
         whenever(repository.insertIfAbsent(any())).thenReturn(1)
@@ -94,5 +97,35 @@ class OrderListenerTest {
         listener.consume(ConsumerRecord("orders", 0, 0L, "cli-1", event))
 
         verify(repository, never()).save(any<OrderEntity>())
+    }
+
+    private fun count(name: String) = registry.counter(name).count()
+
+    @Test
+    fun `pedido novo incrementa orders saved`() {
+        listener.consume(ConsumerRecord("orders", 0, 0L, "cli-1", event))
+
+        assertEquals(1.0, count(OrderMetrics.ORDERS_SAVED))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_DUPLICATES))
+    }
+
+    @Test
+    fun `duplicado incrementa orders duplicates e nao orders saved`() {
+        whenever(repository.insertIfAbsent(any())).thenReturn(0)
+
+        listener.consume(ConsumerRecord("orders", 0, 5L, "cli-1", event))
+
+        assertEquals(1.0, count(OrderMetrics.ORDERS_DUPLICATES))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_SAVED))
+    }
+
+    @Test
+    fun `erro do banco nao conta como gravado nem como duplicado`() {
+        whenever(repository.insertIfAbsent(any())).thenThrow(IllegalStateException("banco fora"))
+
+        kotlin.runCatching { listener.consume(ConsumerRecord("orders", 0, 0L, "cli-1", event)) }
+
+        assertEquals(0.0, count(OrderMetrics.ORDERS_SAVED))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_DUPLICATES))
     }
 }

@@ -1,5 +1,6 @@
 package com.study.consumer.config
 
+import com.study.consumer.metrics.OrderMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -21,6 +22,7 @@ class KafkaErrorHandlingConfig(
     @Value("\${app.kafka.retry.max-retries}") private val maxRetries: Int,
     @Value("\${app.kafka.retry.initial-interval-ms}") private val initialIntervalMs: Long,
     @Value("\${app.kafka.retry.multiplier}") private val multiplier: Double,
+    private val metrics: OrderMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -30,7 +32,12 @@ class KafkaErrorHandlingConfig(
             // maxAttempts = quantas vezes o ExponentialBackOff entrega um intervalo = quantos retries
             setMaxAttempts(maxRetries.toLong())
         }
-        return DefaultErrorHandler(recoverer, backOff).apply {
+        // Conta só depois que a publicação na DLT deu certo (se falhar, a exceção sobe e não conta).
+        val countingRecoverer = ConsumerRecordRecoverer { record, ex ->
+            recoverer.accept(record, ex)
+            metrics.sentToDlt()
+        }
+        return DefaultErrorHandler(countingRecoverer, backOff).apply {
             // Repetir não resolve violação de dados (ex.: campo nulo): não adianta esperar.
             // (Falha de desserialização já é "sem retry" por padrão no Spring Kafka.)
             addNotRetryableExceptions(DataIntegrityViolationException::class.java)

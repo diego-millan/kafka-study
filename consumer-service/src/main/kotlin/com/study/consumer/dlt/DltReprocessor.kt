@@ -1,5 +1,6 @@
 package com.study.consumer.dlt
 
+import com.study.consumer.metrics.OrderMetrics
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.slf4j.LoggerFactory
@@ -32,6 +33,7 @@ class DltReprocessor(
     private val reader: DltReader,
     private val policy: DltReprocessPolicy,
     private val template: KafkaOperations<String, Any>,
+    private val metrics: OrderMetrics,
     @Value("\${app.kafka.topic}") private val topic: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -46,14 +48,17 @@ class DltReprocessor(
                 DltDecision.RESEND -> {
                     resend(record)
                     resent++
+                    metrics.dltReprocessed("resent")
                 }
                 DltDecision.SKIP_NOT_REPLAYABLE -> {
                     log.warn("DLT: mensagem não reenviável ignorada partition={} offset={}", record.partition(), record.offset())
                     notReplayable++
+                    metrics.dltReprocessed("not_replayable")
                 }
                 DltDecision.SKIP_LIMIT_REACHED -> {
                     log.warn("DLT: limite de reenvios atingido, ignorada partition={} offset={}", record.partition(), record.offset())
                     limitReached++
+                    metrics.dltReprocessed("limit_reached")
                 }
             }
         }

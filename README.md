@@ -277,6 +277,24 @@ curl localhost:8081/actuator/metrics/spring.kafka.listener                      
 O lag é a distância entre a última mensagem do tópico e a que o consumer já leu: 0 = em dia. Para ver por partição, use o Kafka:
 `docker exec study-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group orders-consumer`.
 
+#### Contadores próprios
+
+Além das métricas do Kafka, o consumer conta o que fez (desde que subiu; zera ao reiniciar):
+
+| Métrica | Quando sobe |
+|---|---|
+| `orders.saved` | pedido novo gravado no banco |
+| `orders.duplicates` | pedido repetido ignorado (idempotência) |
+| `orders.dlt.published` | mensagem publicada na `orders.DLT` |
+| `orders.dlt.reprocessed` | por mensagem no `POST /dlt/reprocess`; use a tag `result` |
+
+```bash
+curl localhost:8081/actuator/metrics/orders.saved
+curl localhost:8081/actuator/metrics/orders.duplicates
+curl localhost:8081/actuator/metrics/orders.dlt.published
+curl 'localhost:8081/actuator/metrics/orders.dlt.reprocessed?tag=result:resent'   # ou not_replayable, limit_reached
+```
+
 Ver a tabela:
 
 ```bash

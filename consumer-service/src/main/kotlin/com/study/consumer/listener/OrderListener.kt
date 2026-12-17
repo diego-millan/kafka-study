@@ -1,6 +1,7 @@
 package com.study.consumer.listener
 
 import com.study.consumer.entity.OrderEntity
+import com.study.consumer.metrics.OrderMetrics
 import com.study.consumer.model.OrderEvent
 import com.study.consumer.repository.OrderRepository
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -14,6 +15,7 @@ import java.time.Instant
 class OrderListener(
     private val repository: OrderRepository,
     private val clock: Clock,
+    private val metrics: OrderMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -39,8 +41,10 @@ class OrderListener(
                 "Duplicado ignorado orderId={} partition={} offset={}",
                 entity.orderId, record.partition(), record.offset(),
             )
+            metrics.duplicateIgnored()
             return
         }
+        metrics.orderSaved()
         log.info(
             "Gravado orderId={} key={} partition={} offset={}",
             entity.orderId, record.key(), record.partition(), record.offset(),

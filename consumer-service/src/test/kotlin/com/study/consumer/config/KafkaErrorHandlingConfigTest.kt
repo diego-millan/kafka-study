@@ -1,5 +1,7 @@
 package com.study.consumer.config
 
+import com.study.consumer.metrics.OrderMetrics
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.junit.jupiter.api.Test
@@ -14,6 +16,7 @@ import org.springframework.kafka.listener.ConsumerRecordRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.kafka.listener.MessageListenerContainer
 import org.springframework.kafka.support.serializer.DeserializationException
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -25,8 +28,9 @@ class KafkaErrorHandlingConfigTest {
 
     // intervalo de 1 ms para o teste não esperar segundos
     private fun newHandler(maxRetries: Int = 3): DefaultErrorHandler =
-        KafkaErrorHandlingConfig(maxRetries, 1, 2.0).kafkaErrorHandler(recoverer)
+        KafkaErrorHandlingConfig(maxRetries, 1, 2.0, OrderMetrics(registry)).kafkaErrorHandler(recoverer)
 
+    private val registry = SimpleMeterRegistry()
     private val recoverer: ConsumerRecordRecoverer = mock()
     private val consumer: Consumer<*, *> = mock()
     private val container: MessageListenerContainer = mock()
@@ -96,5 +100,26 @@ class KafkaErrorHandlingConfigTest {
         fail(newHandler(), DataIntegrityViolationException("campo nulo"), rec)
 
         verify(recoverer).accept(eq(rec), any())
+    }
+
+    private fun dltCount() = registry.counter(OrderMetrics.DLT_PUBLISHED).count()
+
+    @Test
+    fun `conta a DLT so quando a mensagem e de fato enviada`() {
+        val handler = newHandler(maxRetries = 1)
+        val ex = DataAccessResourceFailureException("banco fora")
+
+        fail(handler, ex)
+        assertEquals(0.0, dltCount(), "ainda em retry: nao foi para a DLT")
+
+        fail(handler, ex)
+        assertEquals(1.0, dltCount())
+    }
+
+    @Test
+    fun `erro sem retry conta uma vez na DLT`() {
+        fail(newHandler(), DataIntegrityViolationException("campo nulo"))
+
+        assertEquals(1.0, dltCount())
     }
 }

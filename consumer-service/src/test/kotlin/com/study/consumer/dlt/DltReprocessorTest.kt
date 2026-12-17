@@ -1,5 +1,7 @@
 package com.study.consumer.dlt
 
+import com.study.consumer.metrics.OrderMetrics
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.junit.jupiter.api.Test
@@ -22,9 +24,10 @@ import kotlin.test.assertTrue
 
 class DltReprocessorTest {
 
+    private val registry = SimpleMeterRegistry()
     private val reader: DltReader = mock()
     private val template: KafkaTemplate<String, Any> = mock()
-    private val reprocessor = DltReprocessor(reader, DltReprocessPolicy(2), template, "orders")
+    private val reprocessor = DltReprocessor(reader, DltReprocessPolicy(2), template, OrderMetrics(registry), "orders")
 
     init {
         whenever(template.send(any<ProducerRecord<String, Any>>()))
@@ -159,5 +162,22 @@ class DltReprocessorTest {
             .thenReturn(CompletableFuture.failedFuture(IllegalStateException("broker fora")))
 
         assertFailsWith<ExecutionException> { reprocessor.reprocess() }
+    }
+
+    @Test
+    fun `contadores por resultado acompanham a decisao de cada mensagem`() {
+        dltContains(
+            dltRecord(offset = 0),
+            dltRecord(offset = 1, headers = jsonError),
+            dltRecord(offset = 2, headers = replayableError + ("reprocess-count" to "2")),
+            dltRecord(offset = 3),
+        )
+
+        reprocessor.reprocess()
+
+        fun n(result: String) = registry.counter(OrderMetrics.DLT_REPROCESSED, "result", result).count()
+        assertEquals(2.0, n("resent"))
+        assertEquals(1.0, n("not_replayable"))
+        assertEquals(1.0, n("limit_reached"))
     }
 }
