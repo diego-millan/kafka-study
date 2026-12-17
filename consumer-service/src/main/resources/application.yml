@@ -26,6 +26,12 @@ spring:
         spring.json.trusted.packages: com.study.consumer.model
         spring.json.value.default.type: com.study.consumer.model.OrderEvent
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics   # só o necessário; /actuator/metrics lista as métricas, /actuator/metrics/{nome} detalha
+
 app:
   kafka:
     topic: orders

@@ -262,6 +262,21 @@ curl -X POST localhost:8081/dlt/reprocess
 - Se o Kafka falhar durante o envio, o endpoint responde `502` e a mensagem não confirmada continua pendente.
 - Para ver o cabeçalho no tópico: `kafka-console-consumer.sh ... --topic orders --from-beginning --property print.headers=true`.
 
+### Métricas e lag (Actuator)
+
+O consumer expõe `health` e `metrics` em `localhost:8081/actuator`. O Spring Kafka já publica as métricas do consumer do Kafka, sem código extra:
+
+```bash
+curl localhost:8081/actuator/health
+curl localhost:8081/actuator/metrics                                                  # lista todas
+curl localhost:8081/actuator/metrics/kafka.consumer.fetch.manager.records.lag.max    # lag máximo (mensagens atrás)
+curl localhost:8081/actuator/metrics/kafka.consumer.fetch.manager.records.consumed.total  # lidas desde que subiu
+curl localhost:8081/actuator/metrics/spring.kafka.listener                           # tempo gasto no listener
+```
+
+O lag é a distância entre a última mensagem do tópico e a que o consumer já leu: 0 = em dia. Para ver por partição, use o Kafka:
+`docker exec study-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group orders-consumer`.
+
 Ver a tabela:
 
 ```bash
