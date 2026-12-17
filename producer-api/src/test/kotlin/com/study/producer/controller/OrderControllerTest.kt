@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.springframework.kafka.KafkaException
 import org.mockito.kotlin.any
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -110,5 +112,15 @@ class OrderControllerTest {
         postOrder("""{"customerId":""")
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.errorMessage").value(org.hamcrest.Matchers.startsWith("JSON inválido")))
+    }
+
+    @Test
+    fun `Kafka fora do ar retorna 503 com mensagem clara`() {
+        whenever(orderService.publish(any())).thenThrow(KafkaException("Send failed"))
+
+        postOrder("""{"customerId":"cli-1","amount":99.90}""")
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.status").value(503))
+            .andExpect(jsonPath("$.errorMessage").value("Não foi possível publicar o pedido agora. Tente novamente em instantes."))
     }
 }

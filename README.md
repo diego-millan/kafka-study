@@ -295,6 +295,17 @@ curl localhost:8081/actuator/metrics/orders.dlt.published
 curl 'localhost:8081/actuator/metrics/orders.dlt.reprocessed?tag=result:resent'   # ou not_replayable, limit_reached
 ```
 
+### Logs do producer
+
+Mesmo padrão `evento=<nome>` do consumer:
+
+| Nível | Evento | Quando |
+|---|---|---|
+| INFO | `pedido_publicado` | Kafka confirmou a gravação (traz partition e offset) |
+| WARN | `requisicao_invalida` | 400: erro do cliente, não do sistema |
+| ERROR | `publicacao_falhou` | o broker recusou o envio depois de aceito |
+| ERROR | `kafka_indisponivel` | Kafka fora do ar: a API responde **503** (antes era um 500 genérico) |
+
 ### Logs do consumer
 
 Toda linha de log importante tem `evento=<nome>` e campos `chave=valor`, fáceis de filtrar (`grep evento=enviado_dlt`).

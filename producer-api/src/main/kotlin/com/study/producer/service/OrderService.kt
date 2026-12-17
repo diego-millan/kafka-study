@@ -24,11 +24,11 @@ class OrderService(
         kafkaTemplate.send(topic, event.customerId, event)
             .whenComplete { result, error ->
                 if (error != null) {
-                    log.error("Falha ao publicar orderId={} no tópico {}", event.orderId, topic, error)
+                    log.error("evento=publicacao_falhou orderId={} topic={} erro={}", event.orderId, topic, error.message, error)
                 } else {
                     val meta = result.recordMetadata
                     log.info(
-                        "Publicado orderId={} key={} topic={} partition={} offset={}",
+                        "evento=pedido_publicado orderId={} key={} topic={} partition={} offset={}",
                         event.orderId, event.customerId, meta.topic(), meta.partition(), meta.offset(),
                     )
                 }
