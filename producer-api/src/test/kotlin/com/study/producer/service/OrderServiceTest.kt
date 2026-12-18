@@ -1,6 +1,8 @@
 package com.study.producer.service
 
+import com.study.producer.metrics.OrderMetrics
 import com.study.producer.model.OrderEvent
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.TopicPartition
@@ -24,7 +26,8 @@ import kotlin.test.assertSame
 class OrderServiceTest {
 
     private val template: KafkaTemplate<String, OrderEvent> = mock()
-    private val service = OrderService(template, "orders")
+    private val registry = SimpleMeterRegistry()
+    private val service = OrderService(template, OrderMetrics(registry), "orders")
 
     private val event = OrderEvent(UUID.randomUUID(), "cli-1", BigDecimal("99.90"), Instant.now())
 
@@ -68,7 +71,7 @@ class OrderServiceTest {
 
     @Test
     fun `usa o nome do topico recebido na configuracao`() {
-        val custom = OrderService(template, "pedidos-teste")
+        val custom = OrderService(template, OrderMetrics(registry), "pedidos-teste")
         whenever(template.send(any<String>(), any<String>(), any<OrderEvent>()))
             .thenReturn(CompletableFuture.completedFuture(sendResult()))
 
@@ -88,5 +91,40 @@ class OrderServiceTest {
 
         verify(template).send(eq("orders"), eq("cli-1"), eq(event))
         verify(template).send(eq("orders"), eq("cli-2"), eq(other))
+    }
+
+    private fun count(name: String) = registry.counter(name).count()
+
+    @Test
+    fun `envio confirmado incrementa orders published`() {
+        whenever(template.send(any<String>(), any<String>(), any<OrderEvent>()))
+            .thenReturn(CompletableFuture.completedFuture(sendResult()))
+
+        service.publish(event).get()
+
+        assertEquals(1.0, count(OrderMetrics.ORDERS_PUBLISHED))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_PUBLISH_FAILED))
+    }
+
+    @Test
+    fun `falha do broker depois do envio incrementa orders publish failed`() {
+        whenever(template.send(any<String>(), any<String>(), any<OrderEvent>()))
+            .thenReturn(CompletableFuture.failedFuture(RuntimeException("broker recusou")))
+
+        service.publish(event)
+
+        assertEquals(1.0, count(OrderMetrics.ORDERS_PUBLISH_FAILED))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_PUBLISHED))
+    }
+
+    @Test
+    fun `falha imediata do send conta como falha e sobe a excecao`() {
+        whenever(template.send(any<String>(), any<String>(), any<OrderEvent>()))
+            .thenThrow(org.springframework.kafka.KafkaException("Send failed"))
+
+        assertFailsWith<org.springframework.kafka.KafkaException> { service.publish(event) }
+
+        assertEquals(1.0, count(OrderMetrics.ORDERS_PUBLISH_FAILED))
+        assertEquals(0.0, count(OrderMetrics.ORDERS_PUBLISHED))
     }
 }

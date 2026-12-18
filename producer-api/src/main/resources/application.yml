@@ -11,6 +11,12 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: all
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
 app:
   kafka:
     topic: orders

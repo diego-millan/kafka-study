@@ -295,6 +295,23 @@ curl localhost:8081/actuator/metrics/orders.dlt.published
 curl 'localhost:8081/actuator/metrics/orders.dlt.reprocessed?tag=result:resent'   # ou not_replayable, limit_reached
 ```
 
+### Métricas do producer (Actuator)
+
+O producer-api expõe `health` e `metrics` em `localhost:8080/actuator`. O Spring Kafka já publica as métricas do producer do Kafka (85 delas), e há dois contadores próprios:
+
+| Métrica | Quando sobe |
+|---|---|
+| `orders.published` | o broker confirmou a gravação |
+| `orders.publish.failed` | o envio falhou (na hora ou depois de aceito) |
+
+```bash
+curl localhost:8080/actuator/metrics/orders.published
+curl localhost:8080/actuator/metrics/orders.publish.failed
+curl localhost:8080/actuator/metrics/kafka.producer.record.send.total   # total enviado, medido pelo cliente Kafka
+```
+
+Atenção: o `202` da API **não** garante que o Kafka gravou (o envio é assíncrono). Se o Kafka cair com o producer já aquecido, a API ainda responde 202 e a falha só aparece ~2 min depois (`orders.publish.failed` e o log `publicacao_falhou`). Um contador com valor 0 só aparece depois do 1º incremento (senão dá 404).
+
 ### Logs do producer
 
 Mesmo padrão `evento=<nome>` do consumer:
