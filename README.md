@@ -341,5 +341,9 @@ Ver a tabela:
 docker exec -it study-postgres psql -U study -d orders -c '\d orders' -c 'select * from orders'
 ```
 
+Teste de integração do consumer (`integration/OrderFlowIntegrationTest`): sobe o Spring inteiro com **Kafka embarcado** (broker
+dentro do teste, sem Docker) e Postgres descartável, e confere o fluxo real: mensagem válida grava, duplicada não duplica,
+JSON quebrado vai para a `orders.DLT` sem travar o consumer. Rode só ele com `./gradlew test --tests '*OrderFlowIntegrationTest'`.
+
 Testes do consumer: `cd consumer-service && ./gradlew test`. O `OrderRepositoryTest` sobe um Postgres descartável
 (Testcontainers), então precisa do Docker daemon rodando, mas não do `docker compose up`.
