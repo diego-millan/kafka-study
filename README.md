@@ -295,6 +295,12 @@ curl localhost:8081/actuator/metrics/orders.dlt.published
 curl 'localhost:8081/actuator/metrics/orders.dlt.reprocessed?tag=result:resent'   # ou not_replayable, limit_reached
 ```
 
+### Teste de integração do producer
+
+`integration/OrderPublishIntegrationTest` sobe a API inteira com **Kafka embarcado** (sem Docker) e lê o tópico `orders` para conferir
+o que foi gravado: chave = `customerId`, mesmo `orderId` devolvido pela API, mesma partição para o mesmo cliente, 400 sem publicar nada
+e o contador `orders.published`. Rode só ele: `cd producer-api && ./gradlew test --tests '*OrderPublishIntegrationTest'`.
+
 ### Métricas do producer (Actuator)
 
 O producer-api expõe `health` e `metrics` em `localhost:8080/actuator`. O Spring Kafka já publica as métricas do producer do Kafka (85 delas), e há dois contadores próprios:
