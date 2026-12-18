@@ -176,6 +176,21 @@ Relatório: `producer-api/build/reports/jacoco/test/html/index.html`
 
 Os testes do producer não precisam do Docker: o `KafkaTemplate` é simulado com mock.
 
+## Interface gráfica: Kafka UI
+
+Sobe junto com `docker compose up -d`. Abra **http://localhost:8089** (cluster `study`).
+
+| Onde clicar | O que você vê |
+|---|---|
+| **Topics** > `orders` > **Messages** | chave, partição, offset e o JSON de cada mensagem (ligue o auto-refresh para ver chegando) |
+| **Topics** > `orders.DLT` > **Messages** | as mensagens mortas, com os cabeçalhos `kafka_dlt-*` (motivo do erro) |
+| **Consumers** > `orders-consumer` | membros, offset por partição e o **lag** (0 = em dia) |
+
+Como o Kafka da Kafka UI roda em outro container, o broker tem um segundo endereço, só para containers: `study-kafka:29092`
+(listener `INTERNAL`). Os apps na sua máquina continuam usando `localhost:9092`, sem mudança.
+Dica: para ver a fila andando, `for i in $(seq 1 20); do curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json' -d "{\"customerId\":\"c$i\",\"amount\":$i}" >/dev/null; sleep 1; done`.
+Sem volumes: `docker compose down` apaga as mensagens (os apps recriam os tópicos ao subir).
+
 ## Fluxo completo (producer -> Kafka -> consumer -> Postgres)
 
 ```bash
