@@ -6,10 +6,12 @@ Fluxo: cliente -> producer-api (REST) -> tópico Kafka `orders` -> consumer-serv
 
 ## Estrutura
 
-- `docker-compose.yml`: Kafka (KRaft, porta 9092) e Postgres (porta 5432)
+- `docker-compose.yml`: Kafka (KRaft, porta 9092), Postgres (5432) e Kafka UI (8089)
 - `producer-api/`: API REST que publica no Kafka (porta 8080)
-- `consumer-service/`: consome do Kafka e grava no Postgres (porta 8081); em construção
+- `consumer-service/`: consome do Kafka, grava no Postgres, trata erros com retry e DLT e reprocessa a DLT (porta 8081)
+- `docs/resumo-do-projeto.md`: **comece por aqui**: visão geral, o que cada camada ensina, testes e o que ficou de fora
 - `docs/modelagem.md`: tabela e classes planejadas
+- `docs/consumer-erros-e-retry.md`: onde cada erro acontece e como o retry funciona
 
 ## Comandos Docker
 
@@ -169,12 +171,14 @@ Relatório: `producer-api/build/reports/jacoco/test/html/index.html`
 
 | Classe de teste | Casos | O que cobre |
 |---|---|---|
-| `OrderControllerTest` | 10 | status 202 e 400, mensagens de erro, publicação do evento (service simulado) |
-| `OrderServiceTest` | 5 | tópico, key = `customerId`, resultado com partição, falha do broker |
+| `OrderControllerTest` | 11 | status 202, 400 e 503, mensagens de erro, publicação do evento (service simulado) |
+| `OrderServiceTest` | 8 | tópico, key = `customerId`, resultado com partição, falhas do broker e contadores |
+| `OrderMetricsTest` | 2 | contadores `orders.published` e `orders.publish.failed` |
 | `KafkaTopicConfigTest` | 2 | nome, 3 partições e 1 réplica do tópico |
+| `OrderPublishIntegrationTest` | 4 | API + Kafka embarcado de verdade (ver "Teste de integração do producer") |
 | `ProducerApiApplicationTests` | 1 | o contexto do Spring sobe |
 
-Os testes do producer não precisam do Docker: o `KafkaTemplate` é simulado com mock.
+Total: 28 testes. Nenhum precisa do Docker: os unitários simulam o `KafkaTemplate` e o de integração usa Kafka embarcado.
 
 ## Interface gráfica: Kafka UI
 
